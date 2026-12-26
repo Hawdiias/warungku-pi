@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WarungKu Pi — Kasir Warung Sembako</title>
+<meta name="description" content="Aplikasi pengelolaan warung sembako: kasir, stok, catatan utang pelanggan, dan pembayaran Pi.">
+<script src="https://sdk.minepi.com/pi-sdk.js"></script>
+<style>
+:root{--bg:#fff8ec;--card:#fff;--ink:#2b2118;--muted:#8a7a68;--brand:#e07b24;--brand2:#b85c10;--pi:#6f3fa0;--ok:#1e8a4c;--warn:#c0392b;--line:#f0e2cf}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:76px}
+header{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;padding:16px}
+header h1{font-size:22px}
+header p{font-size:13px;opacity:.92}
+#piStatus{margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
+button{font:inherit;border:0;border-radius:12px;padding:10px 14px;background:var(--brand);color:#fff;font-weight:600;cursor:pointer}
+button.ghost{background:#fff;color:var(--brand2);border:1px solid var(--line)}
+button.pi{background:var(--pi)}
+button.small{padding:6px 10px;font-size:13px;border-radius:9px}
+button:active{transform:scale(.98)}
+main{padding:14px;max-width:760px;margin:0 auto}
+section{display:none}
+section.active{display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+.stat b{font-size:20px;display:block}
+.stat span{color:var(--muted);font-size:12px}
+h2{font-size:17px;margin:16px 0 10px}
+.product{cursor:pointer;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);width:100%}
+.product .name{font-weight:700}
+.product .price{color:var(--brand2);font-weight:700;margin-top:4px}
+.product .stock{color:var(--muted);font-size:12px;margin-top:2px}
+.low{color:var(--warn)!important;font-weight:700}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.muted{color:var(--muted);font-size:13px}
+input,select{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;margin:4px 0 10px;background:#fff}
+label{font-size:13px;font-weight:600}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:10}
+nav button{flex:1;background:none;color:var(--muted);border-radius:0;padding:12px 2px;font-size:12px}
+nav button.active{color:var(--brand2)}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:88px;background:#2b2118;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;display:none;max-width:92vw;text-align:center;z-index:20}
+.paymethods{display:flex;gap:8px;margin:10px 0}
+.paymethods button{flex:1;background:#fff;color:var(--ink);border:1px solid var(--line)}
+.paymethods button.sel{background:var(--brand);color:#fff;border-color:var(--brand)}
+.total{font-size:20px;font-weight:800}
+.empty{text-align:center;color:var(--muted);padding:26px 10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🏪 WarungKu Pi</h1>
+  <p>Kasir, stok &amp; utang warung sembako — bisa bayar pakai Pi</p>
+  <div id="piStatus">
+    <span id="piUser">Belum login Pi</span>
+    <button class="small pi" id="btnPiLogin">Login dengan Pi</button>
+  </div>
+</header>
+
+<main>
+  <!-- BERANDA -->
+  <section id="tab-beranda" class="active">
+    <div class="grid">
+      <div class="card stat"><span>Penjualan hari ini</span><b id="statToday">Rp0</b><span id="statTodayPi"></span></div>
+      <div class="card stat"><span>Transaksi hari ini</span><b id="statTx">0</b></div>
+      <div class="card stat"><span>Total utang pelanggan</span><b id="statDebt">Rp0</b></div>
+      <div class="card stat"><span>Produk stok menipis</span><b id="statLow">0</b></div>
+    </div>
+    <h2>Stok menipis</h2>
+    <div class="card" id="lowList"><div class="empty">Semua stok aman 👍</div></div>
+    <h2>Transaksi terakhir</h2>
+    <div class="card" id="recentTx"><div class="empty">Belum ada transaksi</div></div>
+  </section>
+
+  <!-- KASIR -->
+  <section id="tab-kasir">
+    <h2>Tap produk untuk masuk keranjang</h2>
+    <div class="grid" id="kasirGrid"></div>
+    <div id="kasirEmpty" class="card empty" style="display:none">
+      Katalog masih kosong.<br><br>
+      <button id="btnSample1">Muat katalog contoh (16 produk)</button>
+    </div>
+    <h2>Keranjang</h2>
+    <div class="card">
+      <div id="cartList"><div class="empty">Keranjang kosong</div></div>
+      <div class="row"><span>Total</span><span class="total" id="cartTotal">Rp0</span></div>
+      <div class="row"><span class="muted">Setara Pi</span><b id="cartTotalPi">π0</b></div>
+      <div class="paymethods" id="payMethods">
+        <button data-pay="Tunai" class="sel">💵 Tunai</button>
+        <button data-pay="Pi">π Pi</button>
+        <button data-pay="Utang">📒 Utang</button>
+      </div>
+      <div id="debtNameWrap" style="display:none">
+        <label>Nama pelanggan (utang)</label>
+        <input id="debtName" placeholder="cth. Bu Sari">
+      </div>
+      <button id="btnCheckout" style="width:100%">Selesaikan Transaksi</button>
+      <button id="btnClearCart" class="ghost" style="width:100%;margin-top:8px">Kosongkan Keranjang</button>
+    </div>
+  </section>
+
+  <!-- PRODUK -->
+  <section id="tab-produk">
+    <h2>Tambah produk</h2>
+    <div class="card">
+      <label>Nama produk</label><input id="pName" placeholder="cth. Beras 5 kg">
+      <label>Harga jual (Rp)</label><input id="pPrice" type="number" min="0" placeholder="68000">
+      <label>Stok</label><input id="pStock" type="number" min="0" placeholder="10">
+      <button id="btnAddProduct" style="width:100%">Tambah Produk</button>
+      <button id="btnSample2" class="ghost" style="width:100%;margin-top:8px">Muat katalog contoh (16 produk)</button>
+    </div>
+    <h2>Katalog &amp; stok</h2>
+    <div class="card" id="productList"><div class="empty">Belum ada produk</div></div>
+  </section>
+
+  <!-- UTANG -->
+  <section id="tab-utang">
+    <h2>Catatan utang pelanggan</h2>
+    <div id="debtList"><div class="card empty">Tidak ada utang 🎉</div></div>
+  </section>
+
+  <!-- RIWAYAT -->
+  <section id="tab-riwayat">
+    <h2>Riwayat transaksi</h2>
+    <div class="card" id="historyList"><div class="empty">Belum ada transaksi</div></div>
+  </section>
+
+  <!-- PENGATURAN -->
+  <section id="tab-atur">
+    <h2>Pengaturan</h2>
+    <div class="card">
+      <label>Username Pi pemilik warung</label>
+      <input id="sUsername" placeholder="cth. diias">
+      <label>Kurs: 1 π = Rp</label>
+      <input id="sRate" type="number" min="1" placeholder="5000">
+      <label>Jaringan Pi</label>
+      <select id="sNetwork">
+        <option value="mainnet">Mainnet (Pi asli)</option>
+        <option value="testnet">Testnet / Sandbox (Test Pi)</option>
+      </select>
+      <button id="btnSaveSettings" style="width:100%">Simpan Pengaturan</button>
+      <p class="muted" style="margin-top:10px">Login &amp; pembayaran Pi hanya aktif saat aplikasi dibuka di Pi Browser. Di browser biasa, pembayaran Pi dicatat manual.</p>
+    </div>
+  </section>
+</main>
+
+<nav id="mainNav">
+  <button data-tab="beranda" class="active">🏠<br>Beranda</button>
+  <button data-tab="kasir">🧾<br>Kasir</button>
+  <button data-tab="produk">📦<br>Produk</button>
+  <button data-tab="utang">📒<br>Utang</button>
+  <button data-tab="riwayat">🕘<br>Riwayat</button>
+  <button data-tab="atur">⚙️<br>Atur</button>
+</nav>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const rp=n=>"Rp"+Math.round(n).toLocaleString("id-ID");
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const SAMPLE=[
+ ["Beras 5 kg",68000,20],["Minyak Goreng 1 L",18000,24],["Gula Pasir 1 kg",17000,20],
+ ["Mie Instan",3500,100],["Kopi Sachet",2000,120],["Teh Celup (isi 25)",6000,30],
+ ["Telur 1 kg",28000,15],["Tepung Terigu 1 kg",12000,18],["Kecap Manis 275 ml",14000,16],
+ ["Saus Sambal 340 ml",11000,16],["Garam 500 g",5000,30],["Susu Kental Manis",12000,24],
+ ["Sabun Mandi",4500,40],["Shampo Sachet",1000,100],["Deterjen 800 g",19000,14],
+ ["Air Mineral 600 ml",4000,48]
+];
+let db=JSON.parse(localStorage.getItem("warungku-pi")||"null")||
+ {products:[],debts:[],txs:[],settings:{username:"",rate:5000,network:"mainnet"}};
+let cart={},payMethod="Tunai",piUser=null;
+const save=()=>localStorage.setItem("warungku-pi",JSON.stringify(db));
+const rate=()=>Math.max(1,+db.settings.rate||5000);
+const toPi=r=>+(r/rate()).toFixed(4);
+function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",3200)}
+
+/* ---------- Pi SDK ---------- */
+function piAvailable(){return typeof Pi!=="undefined"}
+function initPi(){
+  if(!piAvailable())return;
+  try{Pi.init({version:"2.0",sandbox:db.settings.network==="testnet"})}catch(e){}
+}
+function onIncompletePayment(p){console.log("Incomplete payment",p)}
+async function piLogin(){
+  if(!piAvailable()){toast("Buka di Pi Browser untuk login Pi");return null}
+  initPi();
+  try{
+    const auth=await Pi.authenticate(["username","payments"],onIncompletePayment);
+    piUser=auth.user;
+    $("piUser").textContent="Halo, @"+piUser.username+" 👋";
+    $("btnPiLogin").style.display="none";
+    toast("Login Pi berhasil: @"+piUser.username);
+    return piUser;
+  }catch(e){toast("Login Pi gagal / dibatalkan");return null}
+}
+function piPay(amountPi,memo,onDone){
+  if(!piAvailable()){toast("Di luar Pi Browser: pembayaran Pi dicatat manual");onDone("manual");return}
+  initPi();
+  Pi.createPayment(
+    {amount:amountPi,memo:memo,metadata:{app:"WarungKu Pi"}},
+    {
+      onReadyForServerApproval:paymentId=>{
+        // Server approval needs the app API key on a backend; never put it in this page.
+        toast("Pembayaran dibuat, menunggu persetujuan server warung…");
+        console.log("paymentId awaiting server approval",paymentId);
+      },
+      onReadyForServerCompletion:(paymentId,txid)=>{toast("Pembayaran Pi selesai 🎉");onDone("pi",txid)},
+      onCancel:()=>toast("Pembayaran Pi dibatalkan"),
+      onError:(err)=>{console.log(err);toast("Pembayaran Pi error")}
+    });
+}
+$("btnPiLogin").onclick=piLogin;
+
+/* ---------- Tabs ---------- */
+$("mainNav").addEventListener("click",e=>{
+  const b=e.target.closest("button[data-tab]");if(!b)return;
+  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active",x===b));
+  document.querySelectorAll("main section").forEach(s=>s.classList.toggle("active",s.id==="tab-"+b.dataset.tab));
+  render();
+});
+
+/* ---------- Render ---------- */
+function render(){
+  const today=new Date().toDateString();
+  const todays=db.txs.filter(t=>new Date(t.at).toDateString()===today&&!t.cancelled);
+  const sum=todays.reduce((a,t)=>a+t.total,0);
+  $("statToday").textContent=rp(sum);
+  $("statTodayPi").textContent="≈ π"+toPi(sum);
+  $("statTx").textContent=todays.length;
+  $("statDebt").textContent=rp(db.debts.reduce((a,d)=>a+d.remaining,0));
+  const low=db.products.filter(p=>p.stock<=5);
+  $("statLow").textContent=low.length;
+  $("lowList").innerHTML=low.length?low.map(p=>
+    `<div class="row"><span>${p.name}</span><b class="low">sisa ${p.stock}</b></div>`).join("")
+    :'<div class="empty">Semua stok aman 👍</div>';
+  $("recentTx").innerHTML=db.txs.slice(-5).reverse().map(txRow).join("")||'<div class="empty">Belum ada transaksi</div>';
+
+  $("kasirEmpty").style.display=db.products.length?"none":"block";
+  $("kasirGrid").innerHTML=db.products.map(p=>
+    `<button class="product" data-add="${p.id}"><div class="name">${p.name}</div>
+     <div class="price">${rp(p.price)}</div>
+     <div class="stock ${p.stock<=5?"low":""}">Stok ${p.stock}</div></button>`).join("");
+  renderCart();
+
+  $("productList").innerHTML=db.products.length?db.products.map(p=>
+    `<div class="row"><div><b>${p.name}</b><div class="muted">${rp(p.price)} · π${toPi(p.price)}</div></div>
+     <div style="display:flex;gap:6px;align-items:center">
+       <button class="small ghost" data-stock="${p.id}|-1">−</button>
+       <b class="${p.stock<=5?"low":""}">${p.stock}</b>
+       <button class="small ghost" data-stock="${p.id}|1">+</button>
+       <button class="small ghost" data-del="${p.id}">🗑</button>
+     </div></div>`).join("")
+    :'<div class="empty">Belum ada produk</div>';
+
+  const open=db.debts.filter(d=>d.remaining>0);
+  $("debtList").innerHTML=open.length?open.map(d=>
+    `<div class="card" style="margin-bottom:10px">
+       <div class="row"><b>${d.name}</b><b>${rp(d.remaining)}</b></div>
+       <div class="muted">${d.note||""} · dari ${rp(d.amount)} · ${new Date(d.at).toLocaleDateString("id-ID")}</div>
+       <div style="display:flex;gap:8px;margin-top:10px">
+         <input type="number" min="0" placeholder="Bayar sebagian (Rp)" id="pay-${d.id}" style="margin:0">
+         <button class="small" data-debtpay="${d.id}">Bayar</button>
+         <button class="small ghost" data-debtfull="${d.id}">Lunas</button>
+       </div></div>`).join("")
+    :'<div class="card empty">Tidak ada utang 🎉</div>';
+
+  $("historyList").innerHTML=db.txs.slice().reverse().map(txRow).join("")||'<div class="empty">Belum ada transaksi</div>';
+  $("sUsername").value=db.settings.username||"";
+  $("sRate").value=db.settings.rate;
+  $("sNetwork").value=db.settings.network;
+}
+function txRow(t){
+  return `<div class="row"><div><b>${rp(t.total)}</b> <span class="muted">π${toPi(t.total)} · ${t.method}${t.customer?" · "+t.customer:""}</span>
+    <div class="muted">${t.items.map(i=>i.name+" ×"+i.qty).join(", ")}</div>
+    <div class="muted">${new Date(t.at).toLocaleString("id-ID")}${t.cancelled?" · DIBATALKAN":""}</div></div>
+    ${t.cancelled?"":`<button class="small ghost" data-cancel="${t.id}">Batal</button>`}</div>`;
+}
+function cartItems(){return Object.entries(cart).map(([id,qty])=>{
+  const p=db.products.find(x=>x.id===id);return p?{id,name:p.name,price:p.price,qty}:null}).filter(Boolean)}
+function renderCart(){
+  const items=cartItems(),total=items.reduce((a,i)=>a+i.price*i.qty,0);
+  $("cartList").innerHTML=items.length?items.map(i=>
+    `<div class="row"><span>${i.name} ×${i.qty}</span><span><b>${rp(i.price*i.qty)}</b>
+     <button class="small ghost" data-cart="${i.id}|-1">−</button>
+     <button class="small ghost" data-cart="${i.id}|1">+</button></span></div>`).join("")
+    :'<div class="empty">Keranjang kosong</div>';
+  $("cartTotal").textContent=rp(total);
+  $("cartTotalPi").textContent="π"+toPi(total);
+}
+
+/* ---------- Actions ---------- */
+document.addEventListener("click",e=>{
+  const add=e.target.closest("[data-add]");
+  if(add){const p=db.products.find(x=>x.id===add.dataset.add);
+    if(p.stock<=(cart[p.id]||0)){toast("Stok "+p.name+" habis");return}
+    cart[p.id]=(cart[p.id]||0)+1;renderCart();return}
+  const c=e.target.closest("[data-cart]");
+  if(c){const[id,d]=c.dataset.cart.split("|");cart[id]=(cart[id]||0)+ +d;
+    if(cart[id]<=0)delete cart[id];renderCart();return}
+  const s=e.target.closest("[data-stock]");
+  if(s){const[id,d]=s.dataset.stock.split("|");const p=db.products.find(x=>x.id===id);
+    p.stock=Math.max(0,p.stock+ +d);save();render();return}
+  const del=e.target.closest("[data-del]");
+  if(del){db.products=db.products.filter(x=>x.id!==del.dataset.del);save();render();return}
+  const dp=e.target.closest("[data-debtpay]");
+  if(dp){const d=db.debts.find(x=>x.id===dp.dataset.debtpay);
+    const amt=+$("pay-"+d.id).value||0;
+    if(amt<=0){toast("Isi jumlah bayar dulu");return}
+    d.remaining=Math.max(0,d.remaining-amt);save();render();
+    toast(d.remaining===0?"Utang "+d.name+" lunas 🎉":"Sisa utang "+d.name+": "+rp(d.remaining));return}
+  const df=e.target.closest("[data-debtfull]");
+  if(df){const d=db.debts.find(x=>x.id===df.dataset.debtfull);d.remaining=0;save();render();
+    toast("Utang "+d.name+" lunas 🎉");return}
+  const cx=e.target.closest("[data-cancel]");
+  if(cx){const t=db.txs.find(x=>x.id===cx.dataset.cancel);t.cancelled=true;
+    t.items.forEach(i=>{const p=db.products.find(x=>x.id===i.id);if(p)p.stock+=i.qty});
+    save();render();toast("Transaksi dibatalkan, stok kembali");return}
+});
+$("payMethods").addEventListener("click",e=>{
+  const b=e.target.closest("button[data-pay]");if(!b)return;
+  payMethod=b.dataset.pay;
+  document.querySelectorAll("#payMethods button").forEach(x=>x.classList.toggle("sel",x===b));
+  $("debtNameWrap").style.display=payMethod==="Utang"?"block":"none";
+});
+function loadSample(){
+  SAMPLE.forEach(([name,price,stock])=>{
+    if(!db.products.some(p=>p.name===name))db.products.push({id:uid(),name,price,stock})});
+  save();render();toast("Katalog contoh dimuat (harga bisa diedit)");
+}
+$("btnSample1").onclick=loadSample;$("btnSample2").onclick=loadSample;
+$("btnAddProduct").onclick=()=>{
+  const name=$("pName").value.trim(),price=+$("pPrice").value,stock=+$("pStock").value;
+  if(!name||!(price>0)){toast("Isi nama & harga produk");return}
+  db.products.push({id:uid(),name,price,stock:stock||0});
+  $("pName").value=$("pPrice").value=$("pStock").value="";
+  save();render();toast(name+" ditambahkan");
+};
+$("btnClearCart").onclick=()=>{cart={};renderCart()};
+$("btnCheckout").onclick=async()=>{
+  const items=cartItems();if(!items.length){toast("Keranjang masih kosong");return}
+  const total=items.reduce((a,i)=>a+i.price*i.qty,0);
+  const customer=payMethod==="Utang"?$("debtName").value.trim():"";
+  if(payMethod==="Utang"&&!customer){toast("Isi nama pelanggan utang");return}
+  const finish=()=>{
+    items.forEach(i=>{const p=db.products.find(x=>x.id===i.id);if(p)p.stock-=i.qty});
+    db.txs.push({id:uid(),at:Date.now(),items,total,method:payMethod,customer});
+    if(payMethod==="Utang")db.debts.push({id:uid(),name:customer,amount:total,remaining:total,
+      note:items.map(i=>i.name+" ×"+i.qty).join(", "),at:Date.now()});
+    cart={};save();render();
+    toast("Transaksi "+rp(total)+" ("+payMethod+") tercatat ✅");
+  };
+  if(payMethod==="Pi"){
+    if(piAvailable()&&!piUser)await piLogin();
+    piPay(toPi(total),"Belanja di WarungKu Pi",finish);
+  }else finish();
+};
+$("btnSaveSettings").onclick=()=>{
+  db.settings={username:$("sUsername").value.trim().replace(/^@/,""),
+    rate:Math.max(1,+$("sRate").value||5000),network:$("sNetwork").value};
+  save();initPi();render();toast("Pengaturan disimpan");
+};
+initPi();render();
+</script>
+</body>
+</html>
