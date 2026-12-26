@@ -142,6 +142,11 @@ nav button.active{color:var(--brand2)}
       <button id="btnSaveSettings" style="width:100%">Simpan Pengaturan</button>
       <p class="muted" style="margin-top:10px">Login &amp; pembayaran Pi hanya aktif saat aplikasi dibuka di Pi Browser. Di browser biasa, pembayaran Pi dicatat manual.</p>
     </div>
+    <div class="card" style="margin-top:14px">
+      <label>Data demo</label>
+      <p class="muted" style="margin:4px 0 10px">Hapus semua produk, transaksi, dan catatan utang di perangkat ini. Pengaturan (username Pi, kurs, jaringan) tetap disimpan.</p>
+      <button id="btnResetData" style="width:100%;background:#fff;color:var(--warn);border:1px solid var(--warn)">Reset data demo</button>
+    </div>
   </section>
 </main>
 
@@ -390,6 +395,11 @@ $("btnSaveSettings").onclick=()=>{
   db.settings={username:$("sUsername").value.trim().replace(/^@/,""),
     rate:Math.max(1,+$("sRate").value||5000),network:$("sNetwork").value};
   save();render();toast(piInited?"Pengaturan disimpan (ganti jaringan Pi berlaku setelah app dibuka ulang)":"Pengaturan disimpan");initPi();
+};
+$("btnResetData").onclick=()=>{
+  if(!confirm("Reset data demo?\n\nSemua produk, transaksi, dan catatan utang di perangkat ini akan dihapus. Pengaturan tetap disimpan.\n\nTindakan ini tidak bisa dibatalkan."))return;
+  db={products:[],debts:[],txs:[],settings:db.settings||{username:"",rate:5000,network:"mainnet"}};
+  cart={};save();location.reload();
 };
 initPi();render();
 </script>
