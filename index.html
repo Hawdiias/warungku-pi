@@ -178,22 +178,48 @@ function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";set
 
 /* ---------- Pi SDK ---------- */
 function piAvailable(){return typeof Pi!=="undefined"}
+let piInited=false,piLoginBusy=false;
 function initPi(){
-  if(!piAvailable())return;
-  try{Pi.init({version:"2.0",sandbox:db.settings.network==="testnet"})}catch(e){}
-}
-function onIncompletePayment(p){console.log("Incomplete payment",p)}
-async function piLogin(){
-  if(!piAvailable()){toast("Buka di Pi Browser untuk login Pi");return null}
-  initPi();
+  if(!piAvailable()||piInited)return piInited;
   try{
-    const auth=await Pi.authenticate(["username","payments"],onIncompletePayment);
+    // Production Mainnet: sandbox:false. Init exactly once; calling
+    // Pi.init repeatedly can leave Pi.authenticate hanging with no popup.
+    Pi.init({version:"2.0",sandbox:db.settings.network==="testnet"});
+    piInited=true;
+  }catch(e){
+    console.error("Pi.init error",e);
+    toast("Pi SDK gagal dimuat: "+(e&&e.message?e.message:e));
+  }
+  return piInited;
+}
+function onIncompletePayment(p){console.log("Incomplete payment",p);toast("Ada pembayaran Pi belum selesai, cek Pi Browser")}
+async function piLogin(){
+  const btn=$("btnPiLogin");
+  if(piLoginBusy)return null;
+  if(!piAvailable()){toast("Buka di Pi Browser untuk login Pi");return null}
+  if(!initPi()){toast("Pi SDK belum siap, tutup lalu buka lagi di Pi Browser");return null}
+  piLoginBusy=true;
+  btn.disabled=true;btn.textContent="Menunggu Pi…";
+  $("piUser").textContent="Menunggu izin Pi, tap Allow kalau muncul…";
+  try{
+    const auth=await Promise.race([
+      Pi.authenticate(["username","payments"],onIncompletePayment),
+      new Promise((_,rej)=>setTimeout(()=>rej(new Error("timeout: popup Allow tidak muncul")),30000))
+    ]);
     piUser=auth.user;
     $("piUser").textContent="Halo, @"+piUser.username+" 👋";
-    $("btnPiLogin").style.display="none";
+    btn.style.display="none";
     toast("Login Pi berhasil: @"+piUser.username);
     return piUser;
-  }catch(e){toast("Login Pi gagal / dibatalkan");return null}
+  }catch(e){
+    console.error("Pi.authenticate error",e);
+    $("piUser").textContent="Belum login Pi";
+    toast("Login Pi gagal: "+(e&&e.message?e.message:e)+" — coba lagi");
+    return null;
+  }finally{
+    piLoginBusy=false;
+    btn.disabled=false;btn.textContent="Login dengan Pi";
+  }
 }
 function piPay(amountPi,memo,onDone){
   if(!piAvailable()){toast("Di luar Pi Browser: pembayaran Pi dicatat manual");onDone("manual");return}
@@ -359,7 +385,7 @@ $("btnCheckout").onclick=async()=>{
 $("btnSaveSettings").onclick=()=>{
   db.settings={username:$("sUsername").value.trim().replace(/^@/,""),
     rate:Math.max(1,+$("sRate").value||5000),network:$("sNetwork").value};
-  save();initPi();render();toast("Pengaturan disimpan");
+  save();render();toast(piInited?"Pengaturan disimpan (ganti jaringan Pi berlaku setelah app dibuka ulang)":"Pengaturan disimpan");initPi();
 };
 initPi();render();
 </script>
