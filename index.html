@@ -105,8 +105,8 @@ nav button.active{color:var(--brand2)}
     <h2>Tambah produk</h2>
     <div class="card">
       <label>Nama produk</label><input id="pName" placeholder="cth. Beras 5 kg">
-      <label>Harga jual (Rp)</label><input id="pPrice" type="number" min="0" placeholder="68000">
-      <label>Stok</label><input id="pStock" type="number" min="0" placeholder="10">
+      <label>Harga jual (Rp)</label><input id="pPrice" type="number" min="0" inputmode="numeric" placeholder="cth. 68000">
+      <label>Stok</label><input id="pStock" type="number" min="0" inputmode="numeric" value="10" placeholder="cth. 10">
       <button id="btnAddProduct" style="width:100%">Tambah Produk</button>
       <button id="btnSample2" class="ghost" style="width:100%;margin-top:8px">Muat katalog contoh (16 produk)</button>
     </div>
@@ -170,6 +170,7 @@ const SAMPLE=[
 ];
 let db=JSON.parse(localStorage.getItem("warungku-pi")||"null")||
  {products:[],debts:[],txs:[],settings:{username:"",rate:5000,network:"mainnet"}};
+db.products=(db.products||[]).map(p=>({...p,price:Number(p.price)||0,stock:Math.max(0,parseInt(p.stock,10)||0)}));
 let cart={},payMethod="Tunai",piUser=null;
 const save=()=>localStorage.setItem("warungku-pi",JSON.stringify(db));
 const rate=()=>Math.max(1,+db.settings.rate||5000);
@@ -357,11 +358,14 @@ function loadSample(){
 }
 $("btnSample1").onclick=loadSample;$("btnSample2").onclick=loadSample;
 $("btnAddProduct").onclick=()=>{
-  const name=$("pName").value.trim(),price=+$("pPrice").value,stock=+$("pStock").value;
+  const name=$("pName").value.trim();
+  const price=parseInt($("pPrice").value,10);
+  const stockParsed=parseInt($("pStock").value,10);
+  const stock=Number.isFinite(stockParsed)&&stockParsed>0?stockParsed:0;
   if(!name||!(price>0)){toast("Isi nama & harga produk");return}
-  db.products.push({id:uid(),name,price,stock:stock||0});
-  $("pName").value=$("pPrice").value=$("pStock").value="";
-  save();render();toast(name+" ditambahkan");
+  db.products.push({id:uid(),name,price,stock});
+  $("pName").value=$("pPrice").value="";$("pStock").value="10";
+  save();render();toast(name+" ditambahkan (stok "+stock+")");
 };
 $("btnClearCart").onclick=()=>{cart={};renderCart()};
 $("btnCheckout").onclick=async()=>{
